@@ -1,0 +1,385 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>AI图片识别</title>
+    <style>
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+
+      body {
+        font-family: Arial, sans-serif;
+        background-color: #f5f7fa;
+        min-height: 100vh;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        padding: 20px;
+      }
+
+      .container {
+        max-width: 800px;
+        width: 100%;
+        background-color: #fff;
+        border-radius: 8px;
+        box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+        padding: 30px;
+      }
+
+      h1 {
+        text-align: center;
+        color: #333;
+        margin-bottom: 30px;
+        font-size: 24px;
+      }
+
+      .upload-area {
+        border: 2px dashed #ddd;
+        border-radius: 8px;
+        padding: 40px;
+        text-align: center;
+        margin-bottom: 30px;
+        cursor: pointer;
+        transition: all 0.3s ease;
+      }
+
+      .upload-area:hover {
+        border-color: #4caf50;
+        background-color: #f9f9f9;
+      }
+
+      .upload-area.dragover {
+        border-color: #4caf50;
+        background-color: #f0f8f0;
+      }
+
+      .upload-icon {
+        font-size: 48px;
+        color: #ccc;
+        margin-bottom: 15px;
+      }
+
+      .upload-text {
+        color: #666;
+        font-size: 16px;
+      }
+
+      #imagePreview {
+        max-width: 100%;
+        max-height: 400px;
+        margin-top: 20px;
+        border-radius: 4px;
+        display: none;
+      }
+
+      .button-container {
+        text-align: center;
+        margin-bottom: 30px;
+      }
+
+      #recognizeBtn {
+        background-color: #4caf50;
+        color: white;
+        border: none;
+        padding: 12px 24px;
+        border-radius: 4px;
+        font-size: 16px;
+        cursor: pointer;
+        transition: background-color 0.3s ease;
+      }
+
+      #recognizeBtn:hover {
+        background-color: #45a049;
+      }
+
+      #recognizeBtn:disabled {
+        background-color: #cccccc;
+        cursor: not-allowed;
+      }
+
+      .loading {
+        text-align: center;
+        margin: 20px 0;
+        display: none;
+      }
+
+      .loading::after {
+        content: "";
+        display: inline-block;
+        width: 20px;
+        height: 20px;
+        border: 2px solid #f3f3f3;
+        border-top: 2px solid #4caf50;
+        border-radius: 50%;
+        animation: spin 1s linear infinite;
+        margin-left: 10px;
+      }
+
+      @keyframes spin {
+        0% {
+          transform: rotate(0deg);
+        }
+        100% {
+          transform: rotate(360deg);
+        }
+      }
+
+      .results {
+        margin-top: 30px;
+        display: none;
+      }
+
+      .results h2 {
+        color: #333;
+        margin-bottom: 15px;
+        font-size: 18px;
+      }
+
+      .result-list {
+        list-style: none;
+      }
+
+      .result-item {
+        padding: 10px;
+        border-bottom: 1px solid #eee;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+      }
+
+      .result-item:last-child {
+        border-bottom: none;
+      }
+
+      .object-name {
+        font-weight: bold;
+        color: #333;
+      }
+
+      .confidence {
+        color: #666;
+        font-size: 14px;
+      }
+
+      .error-message {
+        color: #f44336;
+        text-align: center;
+        margin: 20px 0;
+        display: none;
+      }
+
+      @media (max-width: 768px) {
+        .container {
+          padding: 20px;
+        }
+
+        .upload-area {
+          padding: 30px;
+        }
+
+        h1 {
+          font-size: 20px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="container">
+      <h1>AI图片识别</h1>
+
+      <div class="upload-area" id="uploadArea">
+        <div class="upload-icon">📷</div>
+        <div class="upload-text">点击或拖拽图片至此</div>
+        <input
+          type="file"
+          id="fileInput"
+          accept="image/*"
+          style="display: none"
+        />
+        <img id="imagePreview" src="" alt="预览" />
+      </div>
+
+      <div class="button-container">
+        <button id="recognizeBtn" disabled>开始识别</button>
+      </div>
+
+      <div class="loading" id="loading">AI正在思考...</div>
+
+      <div class="error-message" id="errorMessage"></div>
+
+      <div class="results" id="results">
+        <h2>识别结果</h2>
+        <ul class="result-list" id="resultList"></ul>
+      </div>
+    </div>
+
+    <script>
+      // 获取DOM元素
+      const uploadArea = document.getElementById("uploadArea");
+      const fileInput = document.getElementById("fileInput");
+      const imagePreview = document.getElementById("imagePreview");
+      const recognizeBtn = document.getElementById("recognizeBtn");
+      const loading = document.getElementById("loading");
+      const errorMessage = document.getElementById("errorMessage");
+      const results = document.getElementById("results");
+      const resultList = document.getElementById("resultList");
+
+      let selectedImage = null;
+
+      // 点击上传区域
+      uploadArea.addEventListener("click", () => {
+        fileInput.click();
+      });
+
+      // 文件选择
+      fileInput.addEventListener("change", (e) => {
+        if (e.target.files && e.target.files[0]) {
+          handleFile(e.target.files[0]);
+        }
+      });
+
+      // 拖拽事件
+      uploadArea.addEventListener("dragover", (e) => {
+        e.preventDefault();
+        uploadArea.classList.add("dragover");
+      });
+
+      uploadArea.addEventListener("dragleave", () => {
+        uploadArea.classList.remove("dragover");
+      });
+
+      uploadArea.addEventListener("drop", (e) => {
+        e.preventDefault();
+        uploadArea.classList.remove("dragover");
+        if (e.dataTransfer.files && e.dataTransfer.files[0]) {
+          handleFile(e.dataTransfer.files[0]);
+        }
+      });
+
+      // 处理文件
+      function handleFile(file) {
+        if (!file.type.match("image.*")) {
+          showError("请选择图片文件");
+          return;
+        }
+
+        selectedImage = file;
+
+        // 显示预览
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          imagePreview.src = e.target.result;
+          imagePreview.style.display = "block";
+        };
+        reader.readAsDataURL(file);
+
+        // 启用识别按钮
+        recognizeBtn.disabled = false;
+
+        // 隐藏错误和结果
+        hideError();
+        hideResults();
+      }
+
+      // 开始识别
+      recognizeBtn.addEventListener("click", () => {
+        if (!selectedImage) return;
+
+        // 显示加载
+        showLoading();
+        hideError();
+        hideResults();
+
+        // 转换图片为Base64
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          // 去除data:image...前缀
+          const base64Image = e.target.result.split(",")[1];
+
+          // 发送请求
+          fetch("/api/recognize", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Accept: "application/json; charset=utf-8",
+            },
+            body: JSON.stringify({
+              image: base64Image,
+              baike_num: 0,
+            }),
+          })
+            .then((response) => {
+              console.log("Response status:", response.status);
+              console.log("Response headers:", response.headers);
+              return response.json();
+            })
+            .then((data) => {
+              console.log("Response data:", data);
+              hideLoading();
+              if (data.error) {
+                showError(data.error);
+              } else if (data.result) {
+                displayResults(data.result);
+              } else {
+                showError(`识别失败，请重试。响应: ${JSON.stringify(data)}`);
+              }
+            })
+            .catch((error) => {
+              hideLoading();
+              showError("网络错误，请检查后端服务是否运行");
+              console.error("Error:", error);
+            });
+        };
+        reader.readAsDataURL(selectedImage);
+      });
+
+      // 显示加载
+      function showLoading() {
+        loading.style.display = "block";
+        recognizeBtn.disabled = true;
+      }
+
+      // 隐藏加载
+      function hideLoading() {
+        loading.style.display = "none";
+        recognizeBtn.disabled = false;
+      }
+
+      // 显示错误
+      function showError(message) {
+        errorMessage.textContent = message;
+        errorMessage.style.display = "block";
+      }
+
+      // 隐藏错误
+      function hideError() {
+        errorMessage.style.display = "none";
+      }
+
+      // 显示结果
+      function displayResults(result) {
+        resultList.innerHTML = "";
+        console.log("Displaying results:", result);
+
+        result.forEach((item) => {
+          const li = document.createElement("li");
+          li.className = "result-item";
+          const name = item.name || "未知物体";
+          li.innerHTML = '<span class="object-name">' + name + "</span>";
+          resultList.appendChild(li);
+        });
+
+        results.style.display = "block";
+      }
+
+      // 隐藏结果
+      function hideResults() {
+        results.style.display = "none";
+      }
+    </script>
+  </body>
+</html>
